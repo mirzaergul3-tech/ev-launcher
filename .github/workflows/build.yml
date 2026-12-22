@@ -7,7 +7,7 @@ jobs:
       - name: Kaynak ve APK
         run: |
           cat > AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ev.launcher" android:versionCode="4" android:versionName="4.0">
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ev.launcher" android:versionCode="6" android:versionName="6.0">
             <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
             <queries>
@@ -32,35 +32,31 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.graphics.*;
-          import android.graphics.drawable.*;
-          import android.os.Bundle;
+          import android.graphics.drawable.Drawable;
+          import android.os.*;
           import android.view.*;
           import android.widget.*;
           import org.json.JSONObject;
+          import java.io.File;
           import java.net.URL;
           import java.util.*;
 
           public class Main extends Activity {
             static final String[][] APPS = {
-              {"YouTube", "com.google.android.youtube.tv", "#c4302b"},
-              {"Netflix", "com.netflix.mediaclient", "#8c0f14"},
-              {"Prime Video", "com.amazon.avod.thirdpartyclient", "#1668a8"},
-              {"Disney+", "com.disney.disneyplus", "#1b2a7a"},
-              {"HBO Max", "com.wbd.stream", "#5a2ea6"},
-              {"Yansıtma", "com.waxrain.airplayer2", "#0f766e"},
-              {"Görüntü", "com.htc.htcsettings", "#4b5563"},
-              {"Ayarlar", "com.android.tv.settings", "#374151"}
+              {"YouTube", "com.google.android.youtube.tv"}, {"Netflix", "com.netflix.mediaclient"},
+              {"Prime Video", "com.amazon.avod.thirdpartyclient"}, {"Disney+", "com.disney.disneyplus"},
+              {"HBO Max", "com.wbd.stream"}, {"Yansıtma", "com.waxrain.airplayer2"},
+              {"Görüntü", "com.htc.htcsettings"}, {"Ayarlar", "com.android.tv.settings"}
             };
-            float u;
-            int sel = 0, code = 0;
-            FrameLayout root;
-            TextView weather;
-            final ImageView[] photos = new ImageView[2];
-            final android.os.Handler timer = new android.os.Handler();
-            int shot = 0, front = 0;
-            Bg bg;
+            static final int[] SCENES = {10, 15, 29, 1015, 1016, 1018, 1036, 1039};
             final Drawable[] icons = new Drawable[APPS.length];
-            final int[] colors = new int[APPS.length];
+            final Handler timer = new Handler();
+            float u;
+            int shot = 0;
+            Typeface font = Typeface.SERIF;
+            FrameLayout root;
+            Bg bg;
+            TextView weather, date, last, disk;
 
             int px(int v) { return Math.round(v * u); }
 
@@ -68,127 +64,144 @@ jobs:
               TextView t = new TextView(this);
               t.setTextSize(0, px(size));
               t.setTextColor(Color.WHITE);
+              t.setTypeface(font);
+              t.setShadowLayer(px(8), 0, px(2), 0x99000000);
               return t;
             }
 
-            void put(View v, int w, int h, int gravity, int x, int y) {
-              FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h, gravity);
-              p.setMargins(px(x), px(y), px(x), px(y));
+            void put(View v, int x, int y, int w, int h) {
+              FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(px(w), px(h));
+              p.leftMargin = px(x);
+              p.topMargin = px(y);
               root.addView(v, p);
+            }
+
+            TextView card(int x, int y) {
+              TextView t = text(24);
+              t.setPadding(px(28), px(18), px(20), px(12));
+              put(t, x, y, 390, 184);
+              return t;
+            }
+
+            CharSequence lines(String head, String big, String foot) {
+              android.text.SpannableString s = new android.text.SpannableString(head + "\n" + big + "\n" + foot);
+              s.setSpan(new android.text.style.RelativeSizeSpan(2.2f), head.length() + 1, head.length() + 1 + big.length(), 0);
+              return s;
             }
 
             @Override public void onCreate(Bundle b) {
               super.onCreate(b);
               u = getResources().getDisplayMetrics().widthPixels / 1280f;
+              try { font = Typeface.createFromAsset(getAssets(), "f.ttf"); } catch (Exception e) { }
               root = new FrameLayout(this);
               bg = new Bg(this);
               root.addView(bg, new FrameLayout.LayoutParams(-1, -1));
-              for (int i = 0; i < APPS.length; i++) {
-                colors[i] = Color.parseColor(APPS[i][2]);
-                try {
-                  icons[i] = getPackageManager().getApplicationIcon(APPS[i][1]);
-                  colors[i] = tone(icons[i], colors[i]);
-                  icons[i] = getPackageManager().getApplicationIcon(APPS[i][1]);
-                } catch (Exception e) { }
-              }
-              weather = text(46);
-              put(weather, -2, -2, Gravity.TOP | Gravity.LEFT, 72, 56);
-              LinearLayout when = new LinearLayout(this);
-              when.setOrientation(LinearLayout.VERTICAL);
+              text(34);
+              TextView head = text(34);
+              head.setText("Ana Ekran");
+              put(head, 64, 36, 400, 60);
               TextClock clock = new TextClock(this);
               clock.setFormat24Hour("HH:mm");
               clock.setFormat12Hour("HH:mm");
-              TextClock date = new TextClock(this);
-              date.setFormat24Hour("d MMMM EEEE");
-              date.setFormat12Hour("d MMMM EEEE");
-              TextClock[] both = {clock, date};
-              for (TextClock c : both) {
-                c.setTextColor(Color.WHITE);
-                c.setGravity(Gravity.RIGHT);
-                when.addView(c, new LinearLayout.LayoutParams(px(520), -2));
-              }
-              clock.setTextSize(0, px(96));
-              date.setTextSize(0, px(36));
-              put(when, -2, -2, Gravity.TOP | Gravity.RIGHT, 72, 24);
+              clock.setTextColor(Color.WHITE);
+              clock.setTypeface(font);
+              clock.setTextSize(0, px(60));
+              clock.setGravity(Gravity.RIGHT);
+              put(clock, 916, 24, 300, 90);
               HorizontalScrollView scroll = new HorizontalScrollView(this);
               scroll.setHorizontalScrollBarEnabled(false);
               LinearLayout row = new LinearLayout(this);
               row.setGravity(Gravity.CENTER_VERTICAL);
-              row.setMinimumHeight(px(280));
+              row.setMinimumHeight(px(170));
               for (int i = 0; i < APPS.length; i++) {
                 final int n = i;
-                final TextView t = text(20);
-                t.setText(APPS[i][0]);
-                t.setTag(i);
-                t.setGravity(Gravity.CENTER);
+                try { icons[i] = getPackageManager().getApplicationIcon(APPS[i][1]); } catch (Exception e) { }
+                TextView t = text(30);
                 t.setFocusable(true);
                 t.setFocusableInTouchMode(true);
-                size(t, false);
+                t.setGravity(Gravity.CENTER_VERTICAL);
+                t.setCompoundDrawablePadding(px(14));
+                size(t, n, false);
                 t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-                  public void onFocusChange(View v, boolean f) {
-                    size(v, f);
-                    if (f) { sel = n; background(); }
-                  }
+                  public void onFocusChange(View v, boolean f) { size((TextView) v, n, f); }
                 });
                 t.setOnClickListener(new View.OnClickListener() {
-                  public void onClick(View v) { open(APPS[n][1]); }
+                  public void onClick(View v) { open(n); }
                 });
                 row.addView(t);
               }
               scroll.addView(row);
-              put(scroll, -1, px(280), Gravity.TOP, 72, 430);
-              FrameLayout card = new FrameLayout(this);
-              card.setClipToOutline(true);
-              card.setOutlineProvider(new ViewOutlineProvider() {
-                public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), px(28)); }
+              put(scroll, 64, 112, 1152, 170);
+              weather = card(64, 306);
+              date = card(474, 306);
+              last = card(64, 510);
+              disk = card(474, 510);
+              weather.setText(lines("Hava · Balıkesir", "--°", ""));
+              last.setFocusable(true);
+              last.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                public void onFocusChange(View v, boolean f) { bg.glow = f; bg.invalidate(); }
               });
-              for (int i = 0; i < 2; i++) {
-                photos[i] = new ImageView(this);
-                photos[i].setScaleType(ImageView.ScaleType.CENTER_CROP);
-                photos[i].setAlpha(0f);
-                card.addView(photos[i], new FrameLayout.LayoutParams(-1, -1));
-              }
-              put(card, px(420), px(315), Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 150);
+              last.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { open(getPreferences(0).getInt("last", 0)); }
+              });
               setContentView(root);
               row.getChildAt(0).requestFocus();
             }
 
-            void size(View v, boolean f) {
-              int n = (Integer) v.getTag();
-              LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(px(f ? 240 : 130), -2);
-              p.setMargins(0, 0, px(16), 0);
-              v.setLayoutParams(p);
+            void size(TextView t, int n, boolean f) {
+              int i = px(f ? 156 : 96);
               if (icons[n] != null) {
-                int i = px(f ? 200 : 100);
-                icons[n].setBounds(0, 0, i, i);
-                ((TextView) v).setCompoundDrawables(null, icons[n], null, null);
+                Drawable d = icons[n].getConstantState().newDrawable().mutate();
+                d.setBounds(0, 0, i, i);
+                t.setCompoundDrawables(d, null, null, null);
               }
-              ((TextView) v).setTextSize(0, px(f ? 28 : 20));
+              t.setText(f || icons[n] == null ? APPS[n][0] : "");
+              LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+              p.setMargins(0, 0, px(12), 0);
+              t.setLayoutParams(p);
             }
 
-            void slide() {
-              java.io.File[] all = new java.io.File("/sdcard/Pictures/Ev").listFiles();
-              if (all == null || all.length == 0) return;
-              Arrays.sort(all);
-              try {
-                Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(all[shot++ % all.length]),
-                  new ImageDecoder.OnHeaderDecodedListener() {
-                    public void onHeaderDecoded(ImageDecoder d, ImageDecoder.ImageInfo info, ImageDecoder.Source src) {
-                      int w = info.getSize().getWidth(), h = info.getSize().getHeight();
-                      d.setTargetSampleSize(Math.max(1, Math.min(w, h) / 600));
-                    }
-                  });
-                front = 1 - front;
-                photos[front].setImageBitmap(b);
-                photos[front].setScaleX(1f);
-                photos[front].setScaleY(1f);
-                photos[front].animate().alpha(1f).scaleX(1.08f).scaleY(1.08f).setDuration(2000);
-                photos[1 - front].animate().alpha(0f).setDuration(2000);
-              } catch (Exception e) { }
+            void open(int n) {
+              Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(APPS[n][1]);
+              if (i == null) i = getPackageManager().getLaunchIntentForPackage(APPS[n][1]);
+              if (i == null) {
+                Toast.makeText(this, "Açılamadı", Toast.LENGTH_SHORT).show();
+                return;
+              }
+              getPreferences(0).edit().putInt("last", n).apply();
+              startActivity(i);
             }
 
             final Runnable next = new Runnable() {
-              public void run() { slide(); timer.postDelayed(this, 8000); }
+              public void run() {
+                final int n = shot++;
+                new Thread(new Runnable() {
+                  public void run() {
+                    try {
+                      File[] all = new File("/sdcard/Pictures/Ev").listFiles();
+                      final Bitmap b;
+                      if (all != null && all.length > 0) {
+                        Arrays.sort(all);
+                        String path = all[n % all.length].getPath();
+                        BitmapFactory.Options o = new BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        BitmapFactory.decodeFile(path, o);
+                        o.inSampleSize = Math.max(1, o.outWidth / 1280);
+                        o.inJustDecodeBounds = false;
+                        Bitmap raw = BitmapFactory.decodeFile(path, o);
+                        int turn = new android.media.ExifInterface(path).getAttributeInt("Orientation", 1);
+                        Matrix m = new Matrix();
+                        m.postRotate(turn == 3 ? 180 : turn == 6 ? 90 : turn == 8 ? 270 : 0);
+                        b = Bitmap.createBitmap(raw, 0, 0, raw.getWidth(), raw.getHeight(), m, true);
+                      } else {
+                        b = BitmapFactory.decodeStream(new URL("https://picsum.photos/id/" + SCENES[n % SCENES.length] + "/1280/720").openStream());
+                      }
+                      if (b != null) runOnUiThread(new Runnable() { public void run() { bg.show(b); } });
+                    } catch (Exception e) { }
+                  }
+                }).start();
+                timer.postDelayed(this, 10000);
+              }
             };
 
             @Override protected void onPause() {
@@ -196,100 +209,101 @@ jobs:
               timer.removeCallbacks(next);
             }
 
-            int tone(Drawable d, int fallback) {
-              Bitmap b = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
-              d.setBounds(0, 0, 24, 24);
-              d.draw(new Canvas(b));
-              long r = 0, g = 0, bl = 0, n = 0;
-              float[] hsv = new float[3];
-              for (int x = 0; x < 24; x++) for (int y = 0; y < 24; y++) {
-                int c = b.getPixel(x, y);
-                Color.colorToHSV(c, hsv);
-                if (Color.alpha(c) > 200 && hsv[1] > 0.4f && hsv[2] > 0.3f) {
-                  r += Color.red(c); g += Color.green(c); bl += Color.blue(c); n++;
-                }
-              }
-              return n < 20 ? fallback : Color.rgb((int) (r / n), (int) (g / n), (int) (bl / n));
-            }
-
-            void background() {
-              int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-              String sky = h >= 6 && h < 11 ? "#2f8fd8" : h >= 11 && h < 17 ? "#3399dd" : h >= 17 && h < 20 ? "#c4587a" : "#27357a";
-              if (code >= 45) sky = h >= 6 && h < 20 ? "#56758c" : "#35465c";
-              bg.sky = Color.parseColor(sky);
-              bg.target = colors[sel];
-              bg.invalidate();
-            }
-
-            class Bg extends View {
-              int sky = Color.BLACK, target = Color.BLACK, now = Color.BLACK;
-              final Paint paint = new Paint();
-              Bg(android.content.Context c) { super(c); }
-
-              @Override protected void onDraw(Canvas c) {
-                now = Color.rgb(
-                  Color.red(now) + (Color.red(target) - Color.red(now)) / 6,
-                  Color.green(now) + (Color.green(target) - Color.green(now)) / 6,
-                  Color.blue(now) + (Color.blue(target) - Color.blue(now)) / 6);
-                c.drawColor(sky);
-                float w = getWidth(), h = getHeight();
-                double t = android.os.SystemClock.uptimeMillis() / 4000.0;
-                blob(c, w * (0.75f + 0.15f * (float) Math.sin(t)), h * (0.6f + 0.25f * (float) Math.cos(t * 0.8)), w * 0.55f, 0xff);
-                blob(c, w * (0.25f + 0.2f * (float) Math.cos(t * 0.6)), h * (0.85f + 0.1f * (float) Math.sin(t * 1.3)), w * 0.45f, 0xcc);
-                blob(c, w * (0.5f + 0.3f * (float) Math.sin(t * 0.4)), h * 0.1f, w * 0.35f, 0x99);
-                postInvalidateDelayed(40);
-              }
-
-              void blob(Canvas c, float x, float y, float r, int alpha) {
-                int rgb = now & 0x00ffffff;
-                paint.setShader(new RadialGradient(x, y, r, (alpha << 24) | rgb, rgb, Shader.TileMode.CLAMP));
-                c.drawCircle(x, y, r, paint);
-              }
-            }
-
             @Override protected void onResume() {
               super.onResume();
-              background();
               timer.removeCallbacks(next);
               timer.post(next);
+              Locale tr = new Locale("tr");
+              Date now = new Date();
+              date.setText(lines("Bugün", new java.text.SimpleDateFormat("d MMMM", tr).format(now), new java.text.SimpleDateFormat("EEEE", tr).format(now)));
+              last.setText(lines("Son açılan", APPS[getPreferences(0).getInt("last", 0)][0], "Açmak için OK"));
+              StatFs fs = new StatFs("/data");
+              disk.setText(lines("Depolama", String.format(tr, "%.1f GB", fs.getAvailableBytes() / 1e9), "boş alan"));
               new Thread(new Runnable() {
                 public void run() {
                   try {
-                    URL url = new URL("https://api.open-meteo.com/v1/forecast?latitude=39.65&longitude=27.88&current=temperature_2m,weather_code");
+                    URL url = new URL("https://api.open-meteo.com/v1/forecast?latitude=39.65&longitude=27.88&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto");
                     Scanner in = new Scanner(url.openStream(), "UTF-8").useDelimiter("\\A");
-                    JSONObject j = new JSONObject(in.next()).getJSONObject("current");
+                    JSONObject j = new JSONObject(in.next());
                     in.close();
-                    final int w = j.getInt("weather_code");
-                    final long deg = Math.round(j.getDouble("temperature_2m"));
-                    runOnUiThread(new Runnable() {
-                      public void run() {
-                        code = w;
-                        String s = w == 0 ? "Açık" : w < 4 ? "Bulutlu" : w < 50 ? "Sisli" : w < 70 ? "Yağmurlu" : w < 80 ? "Karlı" : w < 85 ? "Sağanak" : w < 95 ? "Karlı" : "Fırtınalı";
-                        weather.setText("Balıkesir  " + deg + "°  " + s);
-                        background();
-                      }
-                    });
+                    JSONObject c = j.getJSONObject("current"), d = j.getJSONObject("daily");
+                    int w = c.getInt("weather_code");
+                    String sky = w == 0 ? "Açık" : w < 4 ? "Bulutlu" : w < 50 ? "Sisli" : w < 70 ? "Yağmurlu" : w < 80 ? "Karlı" : w < 85 ? "Sağanak" : w < 95 ? "Karlı" : "Fırtınalı";
+                    final CharSequence out = lines("Hava · Balıkesir", Math.round(c.getDouble("temperature_2m")) + "°",
+                      sky + " · " + Math.round(d.getJSONArray("temperature_2m_max").getDouble(0)) + "° / " + Math.round(d.getJSONArray("temperature_2m_min").getDouble(0)) + "°");
+                    runOnUiThread(new Runnable() { public void run() { weather.setText(out); } });
                   } catch (Exception e) { }
                 }
               }).start();
             }
 
-            void open(String pkg) {
-              Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
-              if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
-              if (i == null) {
-                Toast.makeText(this, "Açılamadı", Toast.LENGTH_SHORT).show();
-                return;
+            class Bg extends View {
+              Bitmap now, old, soft;
+              long since;
+              boolean glow;
+              final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+              Bg(android.content.Context c) { super(c); }
+
+              void show(Bitmap b) {
+                old = now;
+                now = b;
+                Bitmap tiny = Bitmap.createBitmap(48, 27, Bitmap.Config.ARGB_8888);
+                photo(new Canvas(tiny), b, 48, 27, 255);
+                soft = tiny;
+                since = SystemClock.uptimeMillis();
+                invalidate();
               }
-              startActivity(i);
+
+              void photo(Canvas c, Bitmap b, int w, int h, int alpha) {
+                float k = Math.max(w / (float) b.getWidth(), h / (float) b.getHeight());
+                float x = (w - b.getWidth() * k) / 2, y = (h - b.getHeight() * k) / 2;
+                p.setAlpha(alpha);
+                c.drawBitmap(b, null, new RectF(x, y, x + b.getWidth() * k, y + b.getHeight() * k), p);
+                p.setAlpha(255);
+              }
+
+              @Override protected void onDraw(Canvas c) {
+                int w = getWidth(), h = getHeight();
+                c.drawColor(0xff12233d);
+                int a = (int) Math.min(255, (SystemClock.uptimeMillis() - since) / 6);
+                if (old != null && a < 255) photo(c, old, w, h, 255);
+                if (now != null) photo(c, now, w, h, a);
+                p.setShader(new LinearGradient(0, 0, w * 0.7f, 0, 0xbb05080f, 0x0005080f, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+                p.setShader(null);
+                int[][] at = {{64, 306}, {474, 306}, {64, 510}, {474, 510}};
+                for (int i = 0; i < 4; i++) {
+                  RectF r = new RectF(px(at[i][0]), px(at[i][1]), px(at[i][0] + 390), px(at[i][1] + 184));
+                  Path clip = new Path();
+                  clip.addRoundRect(r, px(34), px(34), Path.Direction.CW);
+                  c.save();
+                  c.clipPath(clip);
+                  if (soft != null) c.drawBitmap(soft, null, new RectF(0, 0, w, h), p);
+                  p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
+                    new int[] {0x55ffffff, 0x18ffffff, 0x30ffffff}, null, Shader.TileMode.CLAMP));
+                  c.drawRect(r, p);
+                  p.setShader(null);
+                  c.restore();
+                  p.setStyle(Paint.Style.STROKE);
+                  boolean on = glow && i == 2;
+                  p.setStrokeWidth(px(on ? 5 : 2));
+                  p.setColor(on ? 0xffffffff : 0x77ffffff);
+                  c.drawRoundRect(r, px(34), px(34), p);
+                  p.setStyle(Paint.Style.FILL);
+                  p.setColor(0xff000000);
+                }
+                if (a < 255) postInvalidateDelayed(30);
+              }
             }
 
             @Override public void onBackPressed() { }
           }
           EOF
+          mkdir assets
+          curl -gfL -o assets/f.ttf "https://raw.githubusercontent.com/google/fonts/main/ofl/librecaslontext/LibreCaslonText%5Bwght%5D.ttf"
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           JAR=$(ls $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
-          $BT/aapt2 link -o base.apk --manifest AndroidManifest.xml -I $JAR --min-sdk-version 28 --target-sdk-version 33
+          $BT/aapt2 link -o base.apk -A assets --manifest AndroidManifest.xml -I $JAR --min-sdk-version 28 --target-sdk-version 33
           mkdir out
           javac -encoding UTF-8 -source 8 -target 8 -classpath $JAR -d out Main.java
           $BT/d8 --lib $JAR --min-api 28 --output . out/com/ev/launcher/*.class
