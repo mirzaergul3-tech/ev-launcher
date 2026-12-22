@@ -1,0 +1,202 @@
+name: apk
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kaynak ve APK
+        run: |
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ev.launcher" android:versionCode="1" android:versionName="1.0">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <queries>
+              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+              <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+            </queries>
+            <application android:label="Ev" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+              <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.HOME"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > Main.java <<'EOF'
+          package com.ev.launcher;
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.*;
+          import android.graphics.drawable.*;
+          import android.os.Bundle;
+          import android.view.*;
+          import android.widget.*;
+          import org.json.JSONObject;
+          import java.net.URL;
+          import java.util.*;
+
+          public class Main extends Activity {
+            static final String[][] APPS = {
+              {"YouTube", "com.google.android.youtube.tv", "#c4302b"},
+              {"Netflix", "com.netflix.mediaclient", "#8c0f14"},
+              {"Prime Video", "com.amazon.avod.thirdpartyclient", "#1668a8"},
+              {"Disney+", "com.disney.disneyplus", "#1b2a7a"},
+              {"HBO Max", "com.wbd.stream", "#5a2ea6"},
+              {"Yansıtma", "com.waxrain.airplayer2", "#0f766e"},
+              {"Görüntü", "com.htc.htcsettings", "#4b5563"},
+              {"Ayarlar", "com.android.tv.settings", "#374151"}
+            };
+            float u;
+            int sel = 0, code = 0;
+            FrameLayout root;
+            TextView title, weather;
+
+            int px(int v) { return Math.round(v * u); }
+
+            TextView text(int size) {
+              TextView t = new TextView(this);
+              t.setTextSize(0, px(size));
+              t.setTextColor(Color.WHITE);
+              return t;
+            }
+
+            void put(View v, int w, int h, int gravity, int x, int y) {
+              FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w, h, gravity);
+              p.setMargins(px(x), px(y), px(x), px(y));
+              root.addView(v, p);
+            }
+
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              u = getResources().getDisplayMetrics().widthPixels / 1280f;
+              root = new FrameLayout(this);
+              weather = text(28);
+              put(weather, -2, -2, Gravity.TOP | Gravity.LEFT, 72, 56);
+              LinearLayout when = new LinearLayout(this);
+              when.setOrientation(LinearLayout.VERTICAL);
+              TextClock clock = new TextClock(this);
+              clock.setFormat24Hour("HH:mm");
+              clock.setFormat12Hour("HH:mm");
+              TextClock date = new TextClock(this);
+              date.setFormat24Hour("d MMMM EEEE");
+              date.setFormat12Hour("d MMMM EEEE");
+              TextClock[] both = {clock, date};
+              for (TextClock c : both) {
+                c.setTextColor(Color.WHITE);
+                c.setGravity(Gravity.RIGHT);
+                when.addView(c, new LinearLayout.LayoutParams(px(360), -2));
+              }
+              clock.setTextSize(0, px(56));
+              date.setTextSize(0, px(22));
+              put(when, -2, -2, Gravity.TOP | Gravity.RIGHT, 72, 36);
+              HorizontalScrollView scroll = new HorizontalScrollView(this);
+              scroll.setHorizontalScrollBarEnabled(false);
+              LinearLayout row = new LinearLayout(this);
+              for (int i = 0; i < APPS.length; i++) {
+                final int n = i;
+                final TextView t = text(22);
+                t.setText(APPS[i][0]);
+                t.setGravity(Gravity.CENTER);
+                t.setFocusable(true);
+                t.setFocusableInTouchMode(true);
+                size(t, false, APPS[i][2]);
+                t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                  public void onFocusChange(View v, boolean f) {
+                    size(v, f, APPS[n][2]);
+                    if (f) { sel = n; title.setText(APPS[n][0]); background(); }
+                  }
+                });
+                t.setOnClickListener(new View.OnClickListener() {
+                  public void onClick(View v) { open(APPS[n][1]); }
+                });
+                row.addView(t);
+              }
+              scroll.addView(row);
+              put(scroll, -1, px(240), Gravity.TOP, 72, 170);
+              title = text(64);
+              put(title, -2, -2, Gravity.TOP | Gravity.LEFT, 72, 440);
+              setContentView(root);
+              row.getChildAt(0).requestFocus();
+            }
+
+            void size(View v, boolean f, String color) {
+              int s = px(f ? 220 : 140);
+              LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(s, s);
+              p.setMargins(0, 0, px(18), 0);
+              v.setLayoutParams(p);
+              GradientDrawable d = new GradientDrawable();
+              d.setCornerRadius(px(22));
+              d.setColor(Color.parseColor(color));
+              if (f) d.setStroke(px(4), Color.WHITE);
+              v.setBackground(d);
+            }
+
+            void background() {
+              int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+              String sky = h >= 6 && h < 11 ? "#1d5c99" : h >= 11 && h < 17 ? "#23679c" : h >= 17 && h < 20 ? "#7a3b4f" : "#0b0f24";
+              if (code >= 45) sky = h >= 6 && h < 20 ? "#2c3a47" : "#141a22";
+              GradientDrawable glow = new GradientDrawable();
+              glow.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+              glow.setGradientCenter(0.85f, 0.75f);
+              glow.setGradientRadius(px(700));
+              int c = Color.parseColor(APPS[sel][2]);
+              glow.setColors(new int[] {c, c & 0x00ffffff});
+              root.setBackground(new LayerDrawable(new Drawable[] {new ColorDrawable(Color.parseColor(sky)), glow}));
+            }
+
+            @Override protected void onResume() {
+              super.onResume();
+              background();
+              new Thread(new Runnable() {
+                public void run() {
+                  try {
+                    URL url = new URL("https://api.open-meteo.com/v1/forecast?latitude=39.65&longitude=27.88&current=temperature_2m,weather_code");
+                    Scanner in = new Scanner(url.openStream(), "UTF-8").useDelimiter("\\A");
+                    JSONObject j = new JSONObject(in.next()).getJSONObject("current");
+                    in.close();
+                    final int w = j.getInt("weather_code");
+                    final long deg = Math.round(j.getDouble("temperature_2m"));
+                    runOnUiThread(new Runnable() {
+                      public void run() {
+                        code = w;
+                        String s = w == 0 ? "Açık" : w < 4 ? "Bulutlu" : w < 50 ? "Sisli" : w < 70 ? "Yağmurlu" : w < 80 ? "Karlı" : w < 85 ? "Sağanak" : w < 95 ? "Karlı" : "Fırtınalı";
+                        weather.setText("Balıkesir  " + deg + "°  " + s);
+                        background();
+                      }
+                    });
+                  } catch (Exception e) { }
+                }
+              }).start();
+            }
+
+            void open(String pkg) {
+              Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+              if (i == null) i = getPackageManager().getLaunchIntentForPackage(pkg);
+              if (i == null) {
+                Toast.makeText(this, "Açılamadı", Toast.LENGTH_SHORT).show();
+                return;
+              }
+              startActivity(i);
+            }
+
+            @Override public void onBackPressed() { }
+          }
+          EOF
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls $ANDROID_HOME/platforms/android-*/android.jar | sort -V | tail -1)
+          $BT/aapt2 link -o base.apk --manifest AndroidManifest.xml -I $JAR --min-sdk-version 26 --target-sdk-version 33
+          mkdir out
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $JAR -d out Main.java
+          $BT/d8 --lib $JAR --min-api 26 --output . out/com/ev/launcher/*.class
+          zip -j base.apk classes.dex
+          $BT/zipalign -f 4 base.apk aligned.apk
+          keytool -genkeypair -keystore k.jks -storepass 123456 -keypass 123456 -alias a -keyalg RSA -validity 10000 -dname CN=ev
+          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out ev-launcher.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ev-launcher
+          path: ev-launcher.apk
